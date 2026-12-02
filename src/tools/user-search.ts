@@ -6,7 +6,9 @@ import {
   errorToText,
   pollUntilDone,
   resultsPendingPayload,
+  searchErrorText,
   serializeCapped,
+  withCoverageContent,
   LARGE_RESULT_META,
 } from "./_shared.js";
 
@@ -59,7 +61,7 @@ export function register(server: McpServer) {
     "user_search",
     {
       description:
-        "Create a user profile search on a social media platform. Polls until the search is complete and returns the full results. Oversized responses are truncated (truncated: true) — read the complete post list in pages with get_user_search_posts (offset, limit, fields=lean). A status of results_pending means the search succeeded but results are still being written; fetch them with get_user_search.",
+        "Create a user profile search on a social media platform. Polls until the search is complete and returns the full results. The response carries coverage, whether the platform was searched and, when it was left out, why (a Coverage text after the JSON says so). Oversized responses are truncated (truncated: true) — read the complete post list in pages with get_user_search_posts (offset, limit, fields=lean). A status of results_pending means the search succeeded but results are still being written; fetch them with get_user_search.",
       inputSchema: {
         query: z
           .string()
@@ -79,6 +81,15 @@ export function register(server: McpServer) {
           .regex(/^\d{4}-\d{2}-\d{2}$/, "Must be YYYY-MM-DD")
           .optional()
           .describe("End date (YYYY-MM-DD)"),
+        max_post: z
+          .number()
+          .int()
+          .positive()
+          .max(1000)
+          .optional()
+          .describe(
+            "Maximum number of the profile's posts to retrieve (default: 100). Up to 1000 on twitter; on facebook and instagram a larger number is lowered to 100.",
+          ),
         enable_ai: z
           .boolean()
           .optional()
@@ -96,6 +107,7 @@ export function register(server: McpServer) {
         };
         if (params.start_date) body.start_date = params.start_date;
         if (params.end_date) body.end_date = params.end_date;
+        if (params.max_post !== undefined) body.max_post = params.max_post;
         if (params.enable_ai !== undefined) body.enable_ai = params.enable_ai;
 
         const createResult = (await apiPost(
@@ -145,11 +157,15 @@ export function register(server: McpServer) {
           };
         }
         return {
-          content: [{ type: "text", text: serializeCapped(outcome.data) }],
+          content: withCoverageContent(
+            outcome.data,
+            serializeCapped(outcome.data),
+            "user_search",
+          ),
         };
       } catch (e) {
         return {
-          content: [{ type: "text", text: errorToText(e) }],
+          content: [{ type: "text", text: searchErrorText(e) }],
           isError: true,
         };
       }
@@ -177,7 +193,11 @@ export function register(server: McpServer) {
             })
           : data;
         return {
-          content: [{ type: "text", text: serializeCapped(annotated) }],
+          content: withCoverageContent(
+            annotated,
+            serializeCapped(annotated),
+            "user_search",
+          ),
         };
       } catch (e) {
         return {

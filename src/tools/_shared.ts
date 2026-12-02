@@ -57,6 +57,122 @@ export function errorToText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/**
+ * The platforms a search can name. LinkedIn and TikTok run only on the
+ * account's own connected session (Rolli Connect), so the API leaves them
+ * out, with a reason in the response's `coverage`, when the account has no
+ * usable connection for them or Rolli has not switched them on.
+ */
+export const SEARCH_PLATFORMS = [
+  "twitter",
+  "reddit",
+  "bluesky",
+  "youtube",
+  "facebook",
+  "instagram",
+  "threads",
+  "linkedin",
+  "tiktok",
+] as const;
+
+/** What the API searches when a keyword search names no platforms. */
+export const DEFAULT_KEYWORD_PLATFORMS = [
+  "twitter",
+  "bluesky",
+  "reddit",
+  "youtube",
+  "facebook",
+  "instagram",
+  "threads",
+] as const;
+
+/** The sentence the search tools' descriptions share about coverage. */
+export const COVERAGE_NOTE =
+  "LinkedIn and TikTok are searched only on the account's own connected " +
+  "session (the account owner connects it in the Rolli API panel or User " +
+  "Settings), and TikTok only once Rolli has switched it on. Every response " +
+  "carries coverage, each requested platform's status (searched or " +
+  "excluded) and reason (not_connected, needs_reconnect, restricted, " +
+  "rate_limited, disabled_by_admin, not_available, provider_error), and " +
+  "notices, the same in plain words; a platform left out never stops the " +
+  "others. A search none of whose platforms can run fails with that " +
+  "coverage and costs nothing.";
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+/**
+ * One line naming what a search left out or found nothing on, built from the
+ * API's `notices` (top level, or under `recordKey`). Null when it has none, so
+ * a search that covered every platform gets no extra line.
+ */
+export function describeCoverage(
+  data: unknown,
+  recordKey?: string,
+): string | null {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    return null;
+  }
+  const obj = data as Record<string, unknown>;
+  const wrapped =
+    recordKey !== undefined ? (obj[recordKey] as unknown) : undefined;
+  const record =
+    wrapped !== null && typeof wrapped === "object" && !Array.isArray(wrapped)
+      ? (wrapped as Record<string, unknown>)
+      : obj;
+  const notices = stringList(record.notices ?? obj.notices);
+  if (notices.length === 0) return null;
+  return `Coverage: ${notices.join(" ")} (see coverage in the JSON above for each platform's status and reason)`;
+}
+
+/**
+ * A search tool's result content: the JSON text on its own, so a client that
+ * reads the first text item as JSON still can, then the coverage line, when
+ * there is one, as a separate text item after it.
+ */
+export function withCoverageContent(
+  data: unknown,
+  text: string,
+  recordKey?: string,
+): Array<{ type: "text"; text: string }> {
+  const line = describeCoverage(data, recordKey);
+  const content: Array<{ type: "text"; text: string }> = [{ type: "text", text }];
+  if (line !== null) content.push({ type: "text", text: line });
+  return content;
+}
+
+/**
+ * The error text of a failed search. When the API refused it because none of
+ * its platforms could run (422), its body carries the coverage and notices,
+ * which say why for each platform; they are given in full rather than in the
+ * shortened error message.
+ */
+export function searchErrorText(e: unknown): string {
+  const body =
+    e !== null && typeof e === "object"
+      ? (e as { body?: unknown }).body
+      : undefined;
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return errorToText(e);
+  }
+  const obj = body as Record<string, unknown>;
+  if (obj.coverage === null || typeof obj.coverage !== "object") {
+    return errorToText(e);
+  }
+  const status = (e as { status?: unknown }).status;
+  const error =
+    typeof obj.error === "string" ? obj.error : "The search could not run.";
+  const prefix = typeof status === "number" ? `API error ${status}` : "API error";
+  return [
+    `${prefix}: ${error}`,
+    ...stringList(obj.notices),
+    JSON.stringify({ coverage: obj.coverage }, null, 2),
+  ].join("\n");
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

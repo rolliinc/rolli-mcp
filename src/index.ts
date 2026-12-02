@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { register as registerKeywordSearch } from "./tools/keyword-search.js";
@@ -26,9 +27,13 @@ setPollDefaults({
 setMaxResponseBytes(Number(process.env.ROLLI_MAX_RESPONSE_BYTES));
 setResultsSettleMs(Number(process.env.ROLLI_RESULTS_SETTLE_MS));
 
+// The version the server reports is the package's own: package.json sits one
+// level above both src/ and build/, and is always part of the published package.
+const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
+
 const server = new McpServer({
   name: "rolli-mcp",
-  version: "1.4.0",
+  version,
 });
 
 registerKeywordSearch(server);

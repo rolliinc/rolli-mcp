@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   annotateResultsPending,
+  DEFAULT_KEYWORD_PLATFORMS,
   DEFAULT_MAX_RESPONSE_BYTES,
+  describeCoverage,
   describePostsPage,
   errorToText,
   insufficientCreditsPayload,
@@ -10,11 +12,14 @@ import {
   pollUntilDone,
   preflightCredits,
   resultsPendingPayload,
+  SEARCH_PLATFORMS,
+  searchErrorText,
   serializeCapped,
   setMaxResponseBytes,
   setPollDefaults,
   setResultsSettleMs,
   stripReportHtml,
+  withCoverageContent,
 } from "./_shared.js";
 
 const DEFAULTS = {
@@ -504,5 +509,88 @@ describe("stripReportHtml", () => {
     const data = { id: "r1", result: { report_markdown: "# md" } };
     expect(stripReportHtml(data)).toBe(data);
     expect(stripReportHtml(null)).toBe(null);
+  });
+});
+
+describe("search platforms", () => {
+  it("include LinkedIn and TikTok and not Weibo", () => {
+    expect(SEARCH_PLATFORMS).toContain("linkedin");
+    expect(SEARCH_PLATFORMS).toContain("tiktok");
+    expect(SEARCH_PLATFORMS).not.toContain("weibo");
+  });
+
+  it("default to the API's seven, which never include LinkedIn or TikTok", () => {
+    expect([...DEFAULT_KEYWORD_PLATFORMS].sort()).toEqual(
+      ["bluesky", "facebook", "instagram", "reddit", "threads", "twitter", "youtube"],
+    );
+  });
+});
+
+describe("describeCoverage / withCoverageContent", () => {
+  const excluded = {
+    id: 1,
+    status: "finished",
+    coverage: {
+      twitter: { status: "searched" },
+      linkedin: { status: "excluded", reason: "disabled_by_admin" },
+      tiktok: { status: "excluded", reason: "disabled_by_admin" },
+    },
+    notices: [
+      "LinkedIn was not searched: Rolli Connect is switched off.",
+      "TikTok was not searched: Rolli Connect is switched off.",
+    ],
+  };
+
+  it("names every notice", () => {
+    const line = describeCoverage(excluded);
+    expect(line).toMatch(/^Coverage: LinkedIn was not searched/);
+    expect(line).toContain("TikTok was not searched");
+  });
+
+  it("reads notices under a record key", () => {
+    expect(describeCoverage({ keyword_search: excluded }, "keyword_search")).toContain(
+      "LinkedIn",
+    );
+  });
+
+  it("is null when nothing was left out", () => {
+    expect(describeCoverage({ coverage: { twitter: { status: "searched" } }, notices: [] })).toBeNull();
+    expect(describeCoverage({ id: 1 })).toBeNull();
+    expect(describeCoverage(null)).toBeNull();
+    expect(describeCoverage([1])).toBeNull();
+  });
+
+  it("keeps the JSON text on its own and puts the line in a separate item after it", () => {
+    const content = withCoverageContent(excluded, "{}");
+    expect(content).toHaveLength(2);
+    expect(content[0]).toEqual({ type: "text", text: "{}" });
+    expect(content[1]!.type).toBe("text");
+    expect(content[1]!.text).toMatch(/^Coverage: LinkedIn was not searched/);
+    expect(withCoverageContent({ id: 1 }, "{}")).toEqual([{ type: "text", text: "{}" }]);
+  });
+});
+
+describe("searchErrorText", () => {
+  it("gives the error, the notices and the coverage of a search none of whose platforms could run", () => {
+    const error = Object.assign(new Error("API error 422: {...}"), {
+      status: 422,
+      body: {
+        error: "No requested platform could be searched.",
+        coverage: { tiktok: { status: "excluded", reason: "disabled_by_admin" } },
+        notices: ["TikTok was not searched: Rolli Connect is switched off."],
+      },
+    });
+    const text = searchErrorText(error);
+    expect(text).toMatch(/^API error 422: No requested platform could be searched\./);
+    expect(text).toContain("TikTok was not searched: Rolli Connect is switched off.");
+    expect(text).toContain('"reason": "disabled_by_admin"');
+  });
+
+  it("falls back to the message for any other error", () => {
+    expect(searchErrorText(new Error("API error 500: fail"))).toBe("API error 500: fail");
+    expect(
+      searchErrorText(Object.assign(new Error("API error 400: bad"), { status: 400, body: { error: "bad" } })),
+    ).toBe("API error 400: bad");
+    expect(searchErrorText("plain")).toBe("plain");
   });
 });

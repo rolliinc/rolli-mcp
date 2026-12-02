@@ -76,6 +76,18 @@ describe("user_search", () => {
     vi.useRealTimers();
   });
 
+  it("sends max_post", async () => {
+    mockApiPost.mockResolvedValue({ message: "queued" });
+
+    await tools.user_search({ query: "elonmusk", platform: "twitter", max_post: 1000 });
+
+    expect(mockApiPost).toHaveBeenCalledWith("/iq/user_search", {
+      query: "elonmusk",
+      platform: "twitter",
+      max_post: 1000,
+    });
+  });
+
   it("submits and returns results when finished on first poll", async () => {
     mockApiPost.mockResolvedValue({ id: 200 });
     mockApiGet.mockResolvedValue({
@@ -250,6 +262,22 @@ describe("get_user_search", () => {
     const result = await tools.get_user_search({ id: 1 });
     expect(mockApiGet).toHaveBeenCalledWith("/iq/user_search/1");
     expect(JSON.parse(result.content[0].text)).toEqual(mockData);
+  });
+
+  it("keeps the JSON alone and adds the coverage line after it when the platform was left out", async () => {
+    const mockData = {
+      id: 2,
+      platform: "linkedin",
+      status: "failed",
+      coverage: { linkedin: { status: "excluded", reason: "not_connected" } },
+      notices: ["LinkedIn was not searched: not connected."],
+    };
+    mockApiGet.mockResolvedValue(mockData);
+
+    const result = await tools.get_user_search({ id: 2 });
+    expect(result.content).toHaveLength(2);
+    expect(JSON.parse(result.content[0].text)).toEqual(mockData);
+    expect(result.content[1].text).toMatch(/^Coverage: LinkedIn was not searched: not connected\./);
   });
 
   it("annotates a finished twitter response with null results as results_pending", async () => {

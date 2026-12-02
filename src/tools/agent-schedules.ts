@@ -1,9 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { agentGet, agentPost, agentPatch, agentDelete } from "../api.js";
-import { errorToText } from "./_shared.js";
+import { errorToText, SEARCH_PLATFORMS } from "./_shared.js";
 
-const PLATFORMS = ["twitter", "reddit", "bluesky", "youtube", "threads", "facebook"] as const;
+// Every platform a search can name; the agent searches LinkedIn and TikTok
+// only on the account's own connected session, through Rolli.
+const PLATFORMS = SEARCH_PLATFORMS;
 const MODES = ["trend_briefing", "monitoring", "competitive_intel"] as const;
 const RECURRENCE_TYPES = ["daily", "weekly", "monthly", "once"] as const;
 
@@ -47,7 +49,12 @@ export function register(server: McpServer) {
       available_credits: z.number().int().min(1).max(4).optional().describe("Reasoning effort for each run: 1=low, 2=medium, 3=high, 4=max (default)"),
       mode: z.enum(MODES).optional().describe("Investigation mode (default: trend_briefing)"),
       time_window: z.string().optional().describe("Time window per run (default: 7d)"),
-      platforms: z.array(z.enum(PLATFORMS)).optional().describe("Platforms to search"),
+      platforms: z
+        .array(z.enum(PLATFORMS))
+        .optional()
+        .describe(
+          "Platforms to search. linkedin and tiktok run only on the account's own connected session (TikTok only once Rolli has switched it on); a platform left out does not stop the run, and the report says which platforms were not searched and why.",
+        ),
       max_post: z.number().int().positive().optional().describe("Posts per platform per run (default: 100)"),
       notify_email: z.string().optional().describe("Email address for run notifications"),
       notify_slack_webhook: z.string().optional().describe("Slack webhook URL"),
@@ -122,7 +129,12 @@ export function register(server: McpServer) {
       available_credits: z.number().int().min(1).max(4).optional().describe("New reasoning effort: 1=low, 2=medium, 3=high, 4=max"),
       mode: z.enum(MODES).optional().describe("New investigation mode"),
       time_window: z.string().optional().describe("New time window"),
-      platforms: z.array(z.enum(PLATFORMS)).optional().describe("New platforms array"),
+      platforms: z
+        .array(z.enum(PLATFORMS))
+        .optional()
+        .describe(
+          "New platforms array. linkedin and tiktok run only on the account's own connected session.",
+        ),
       max_post: z.number().int().positive().optional().describe("New posts-per-platform limit"),
       notify_email: z.string().optional().describe("New notification email"),
       notify_slack_webhook: z.string().optional().describe("New Slack webhook URL"),
