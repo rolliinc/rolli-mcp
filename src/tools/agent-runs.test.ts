@@ -58,18 +58,16 @@ describe("list_agent_runs", () => {
 
   it("passes all query params", async () => {
     mockAgentGet.mockResolvedValue({ runs: [], total: 0, limit: 10, offset: 20 });
-    await tools.list_agent_runs({ status: "completed", user_id: "user-123", limit: 10, offset: 20 });
+    await tools.list_agent_runs({ status: "completed", limit: 10, offset: 20 });
     expect(mockAgentGet).toHaveBeenCalledWith(
-      "/api/v1/runs?status=completed&user_id=user-123&limit=10&offset=20",
+      "/api/v1/runs?status=completed&limit=10&offset=20",
     );
   });
 
-  it("url-encodes user_id", async () => {
+  it("takes no user_id: the API key itself decides whose runs are listed", async () => {
     mockAgentGet.mockResolvedValue({ runs: [] });
-    await tools.list_agent_runs({ user_id: "user with space" });
-    // URLSearchParams encodes spaces as "+" (form-urlencoded), which the
-    // backend decodes identically to %20.
-    expect(mockAgentGet).toHaveBeenCalledWith("/api/v1/runs?user_id=user+with+space");
+    await tools.list_agent_runs({ user_id: "user-123" });
+    expect(mockAgentGet).toHaveBeenCalledWith("/api/v1/runs");
   });
 
   it("returns error on API failure", async () => {
