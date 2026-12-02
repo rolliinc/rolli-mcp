@@ -21,10 +21,36 @@ const headers: Record<string, string> = {
 };
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(
+    public readonly status: number,
+    message: string,
+    /** The error response's error, coverage and notices, when it was a JSON object. */
+    public readonly body?: unknown,
+  ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+// Only the parts of an error body a search error is explained with are kept
+// (searchErrorText): nothing else the API sent is held on the error.
+const ERROR_BODY_KEYS = ["error", "coverage", "notices"] as const;
+
+function parseJson(text: string): Record<string, unknown> | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return undefined;
+  }
+  const kept: Record<string, unknown> = {};
+  for (const key of ERROR_BODY_KEYS) {
+    if (key in parsed) kept[key] = (parsed as Record<string, unknown>)[key];
+  }
+  return kept;
 }
 
 function sanitizeErrorText(text: string): string {
@@ -81,7 +107,7 @@ async function request(method: Method, baseUrl: string, path: string, body?: unk
   const res = await fetch(`${baseUrl}${path}`, init);
   if (!res.ok) {
     const text = await res.text();
-    throw new ApiError(res.status, `API error ${res.status}: ${sanitizeErrorText(text)}`);
+    throw new ApiError(res.status, `API error ${res.status}: ${sanitizeErrorText(text)}`, parseJson(text));
   }
   if (res.status === 204) return null;
   return normalizeTimestamps(await res.json());

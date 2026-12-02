@@ -6,6 +6,7 @@ import {
   insufficientCreditsPayload,
   pollUntilDone,
   preflightCredits,
+  SEARCH_PLATFORMS,
   serializeCapped,
   stripReportHtml,
   LARGE_RESULT_META,
@@ -19,14 +20,9 @@ const RUN_STATUSES = [
   "waiting",
 ] as const;
 
-const PLATFORMS = [
-  "twitter",
-  "reddit",
-  "bluesky",
-  "youtube",
-  "threads",
-  "facebook",
-] as const;
+// Every platform a search can name; the agent searches LinkedIn and TikTok
+// only on the account's own connected session, through Rolli.
+const PLATFORMS = SEARCH_PLATFORMS;
 
 const MODES = ["trend_briefing", "monitoring", "competitive_intel"] as const;
 
@@ -120,7 +116,9 @@ export function register(server: McpServer) {
         platforms: z
           .array(z.enum(PLATFORMS))
           .optional()
-          .describe("Platforms to search"),
+          .describe(
+            "Platforms to search. linkedin and tiktok run only on the account's own connected session (TikTok only once Rolli has switched it on); a platform left out does not stop the run, and the report says which platforms were not searched and why.",
+          ),
         max_post: z
           .number()
           .int()

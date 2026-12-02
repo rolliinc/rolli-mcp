@@ -267,6 +267,23 @@ describe("get_keyword_search", () => {
     tools = captureTools();
   });
 
+  it("keeps the JSON alone and adds the coverage line after it when a platform was left out", async () => {
+    mockApiGet.mockResolvedValue({
+      id: 4,
+      status: "finished",
+      results: {},
+      coverage: { tiktok: { status: "excluded", reason: "not_connected" } },
+      notices: ["TikTok was not searched: not connected."],
+    });
+
+    const result = await tools.get_keyword_search({ id: 4 });
+    expect(result.content).toHaveLength(2);
+    expect(JSON.parse(result.content[0].text).id).toBe(4);
+    expect(result.content[1].text).toMatch(
+      /^Coverage: TikTok was not searched: not connected\./,
+    );
+  });
+
   it("returns search results by ID", async () => {
     const mockData = { id: 1, status: "finished", results: {} };
     mockApiGet.mockResolvedValue(mockData);
@@ -319,5 +336,91 @@ describe("get_keyword_search", () => {
     mockApiGet.mockRejectedValue(new Error("Not found"));
     const result = await tools.get_keyword_search({ id: 999 });
     expect(result.isError).toBe(true);
+  });
+});
+
+describe("keyword_search on connected platforms", () => {
+  let tools: Record<string, ToolHandler>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    tools = captureTools();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("sends linkedin and tiktok and adds the coverage line after the JSON", async () => {
+    mockApiPost.mockResolvedValue({ id: 12 });
+    mockApiGet.mockResolvedValue({
+      id: 12,
+      status: "finished",
+      results: {},
+      platforms: ["twitter"],
+      coverage: {
+        twitter: { status: "searched" },
+        linkedin: { status: "excluded", reason: "not_connected" },
+        tiktok: { status: "excluded", reason: "disabled_by_admin" },
+      },
+      notices: [
+        "LinkedIn was not searched: not connected. The account owner can connect it in the Rolli API panel.",
+        "TikTok was not searched: Rolli Connect is switched off.",
+      ],
+    });
+
+    const result = await tools.keyword_search({
+      query: "test",
+      platforms: ["twitter", "linkedin", "tiktok"],
+    });
+
+    expect(mockApiPost).toHaveBeenCalledWith("/iq/keyword_search", {
+      query: "test",
+      platforms: ["twitter", "linkedin", "tiktok"],
+    });
+    expect(result.content).toHaveLength(2);
+    const json = JSON.parse(result.content[0].text);
+    expect(json.coverage.tiktok.reason).toBe("disabled_by_admin");
+    expect(result.content[1].text).toBe(
+      "Coverage: LinkedIn was not searched: not connected. The account owner can connect it in the Rolli API panel. TikTok was not searched: Rolli Connect is switched off. (see coverage in the JSON above for each platform's status and reason)",
+    );
+  });
+
+  it("adds no coverage line when every platform was searched", async () => {
+    mockApiPost.mockResolvedValue({ id: 13 });
+    mockApiGet.mockResolvedValue({
+      id: 13,
+      status: "finished",
+      results: {},
+      coverage: { twitter: { status: "searched" } },
+      notices: [],
+    });
+
+    const result = await tools.keyword_search({ query: "test" });
+    expect(result.content).toHaveLength(1);
+    expect(result.content[0].text.startsWith("{")).toBe(true);
+  });
+
+  it("explains a search none of whose platforms could run with its coverage", async () => {
+    mockApiPost.mockRejectedValue(
+      Object.assign(new Error('API error 422: {"error":...'), {
+        status: 422,
+        body: {
+          error: "No requested platform could be searched.",
+          coverage: { linkedin: { status: "excluded", reason: "disabled_by_admin" } },
+          notices: ["LinkedIn was not searched: Rolli Connect is switched off."],
+        },
+      }),
+    );
+
+    const result = await tools.keyword_search({ query: "test", platforms: ["linkedin"] });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(
+      "API error 422: No requested platform could be searched.\nLinkedIn was not searched: Rolli Connect is switched off.",
+    );
+    expect(result.content[0].text).toContain('"linkedin"');
+    expect(mockApiGet).not.toHaveBeenCalled();
   });
 });

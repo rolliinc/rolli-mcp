@@ -65,7 +65,7 @@ Add the following to your MCP client configuration:
 
 ## Supported Platforms
 
-X (Twitter), Reddit, YouTube, Facebook, Instagram, Threads, Bluesky, and more.
+X (Twitter), Reddit, YouTube, Facebook, Instagram, Threads, Bluesky, and more. LinkedIn and TikTok are searched only on the account's own connected session (the account owner connects it in the Rolli API panel); every search response carries `coverage`, which says for each requested platform whether it was searched and, if not, why.
 
 ## Optional X/Twitter Source Context
 

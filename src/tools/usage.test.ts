@@ -56,6 +56,17 @@ function dispatchApiGet(opts: {
   });
 }
 
+describe("get_usage description", () => {
+  // The API counts every search when no month is given (Api::UsageController): not the last 12 months.
+  it("says that omitting the month gives all-time counts", () => {
+    const args: unknown[][] = [];
+    register({ tool: (...a: unknown[]) => args.push(a) } as unknown as McpServer);
+    const [, description, schema] = args[0] as [string, string, { month: { description?: string } }];
+    expect(schema.month.description).toContain("Omit for all-time counts");
+    expect(`${description} ${schema.month.description}`).not.toMatch(/12 months/);
+  });
+});
+
 describe("get_usage", () => {
   let tools: Record<string, ToolHandler>;
 

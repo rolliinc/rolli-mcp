@@ -5,6 +5,7 @@ import {
   describePostsPage,
   errorToText,
   LARGE_RESULT_META,
+  SEARCH_PLATFORMS,
   serializeCapped,
 } from "./_shared.js";
 
@@ -72,18 +73,11 @@ export function register(server: McpServer) {
       inputSchema: {
         search_id: z.number().int().positive().describe("Keyword search ID"),
         platform: z
-          .enum([
-            "all",
-            "twitter",
-            "reddit",
-            "bluesky",
-            "youtube",
-            "instagram",
-            "facebook",
-            "threads",
-          ])
+          .enum(["all", ...SEARCH_PLATFORMS])
           .optional()
-          .describe("Filter by platform (default: all)"),
+          .describe(
+            "Filter by platform (default: all). A platform the search left out (see its coverage) has no posts.",
+          ),
         ...PAGE_PARAMS,
       },
       _meta: LARGE_RESULT_META,

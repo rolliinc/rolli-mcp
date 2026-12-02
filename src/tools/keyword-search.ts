@@ -3,10 +3,15 @@ import { z } from "zod";
 import { apiPost, apiGet } from "../api.js";
 import {
   annotateResultsPending,
+  COVERAGE_NOTE,
+  DEFAULT_KEYWORD_PLATFORMS,
   errorToText,
   pollUntilDone,
   resultsPendingPayload,
+  SEARCH_PLATFORMS,
+  searchErrorText,
   serializeCapped,
+  withCoverageContent,
   LARGE_RESULT_META,
 } from "./_shared.js";
 
@@ -72,24 +77,16 @@ export function register(server: McpServer) {
     "keyword_search",
     {
       description:
-        "Create a keyword/hashtag search across social media platforms (X, Reddit, YouTube, Facebook, Instagram, Threads, Bluesky, and more). Polls until the search is complete and returns the full results. Oversized responses are truncated (truncated: true, largest post arrays shortened) — read the complete post list in pages with get_keyword_search_posts (offset, limit, fields=lean, one platform at a time). A status of results_pending means the search succeeded but results are still being written; fetch them with get_keyword_search.",
+        "Create a keyword/hashtag search across social media platforms (X, Reddit, YouTube, Facebook, Instagram, Threads, Bluesky, LinkedIn and TikTok). " +
+        COVERAGE_NOTE +
+        " When the response leaves a platform out, a separate Coverage text after the JSON says which and why. Polls until the search is complete and returns the full results. Oversized responses are truncated (truncated: true, largest post arrays shortened) — read the complete post list in pages with get_keyword_search_posts (offset, limit, fields=lean, one platform at a time). A status of results_pending means the search succeeded but results are still being written; fetch them with get_keyword_search.",
       inputSchema: {
         query: z.string().min(1).max(500).describe(QUERY_DESCRIPTION),
         platforms: z
-          .array(
-            z.enum([
-              "twitter",
-              "reddit",
-              "bluesky",
-              "youtube",
-              "facebook",
-              "instagram",
-              "threads",
-            ]),
-          )
+          .array(z.enum(SEARCH_PLATFORMS))
           .optional()
           .describe(
-            "Platforms to search (default: twitter, reddit, bluesky, youtube)",
+            `Platforms to search (default, the API's own: ${DEFAULT_KEYWORD_PLATFORMS.join(", ")}). linkedin and tiktok are searched only when named here, and only on the account's own connected session; coverage in the response says whether each platform was searched.`,
           ),
         start_date: SEARCH_DATE.optional().describe(
           'Start of the period: a date (YYYY-MM-DD), read as a whole UTC day. On a search of X only (platforms: ["twitter"]) it can instead be a Unix timestamp in seconds, a number, to search down to the second.',
@@ -186,11 +183,15 @@ export function register(server: McpServer) {
           };
         }
         return {
-          content: [{ type: "text", text: serializeCapped(outcome.data) }],
+          content: withCoverageContent(
+            outcome.data,
+            serializeCapped(outcome.data),
+            "keyword_search",
+          ),
         };
       } catch (e) {
         return {
-          content: [{ type: "text", text: errorToText(e) }],
+          content: [{ type: "text", text: searchErrorText(e) }],
           isError: true,
         };
       }
@@ -201,7 +202,7 @@ export function register(server: McpServer) {
     "get_keyword_search",
     {
       description:
-        "Get results for a keyword search by ID. Returns search status, analytics summary, and posts. Oversized responses are truncated (truncated: true) — read the complete post list in pages with get_keyword_search_posts (offset, limit, fields=lean, one platform at a time). results_pending: true means the search succeeded but the backend is still writing results; retry in a few seconds.",
+        "Get results for a keyword search by ID. Returns search status, analytics summary, posts, and coverage (which requested platforms were searched, and why any was left out; a separate Coverage text after the JSON names those). Oversized responses are truncated (truncated: true) — read the complete post list in pages with get_keyword_search_posts (offset, limit, fields=lean, one platform at a time). results_pending: true means the search succeeded but the backend is still writing results; retry in a few seconds.",
       inputSchema: {
         id: z.number().int().positive().describe("Keyword search ID"),
       },
@@ -216,7 +217,11 @@ export function register(server: McpServer) {
           recordKey: "keyword_search",
         });
         return {
-          content: [{ type: "text", text: serializeCapped(annotated) }],
+          content: withCoverageContent(
+            annotated,
+            serializeCapped(annotated),
+            "keyword_search",
+          ),
         };
       } catch (e) {
         return {
