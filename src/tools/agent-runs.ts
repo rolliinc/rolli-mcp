@@ -52,7 +52,6 @@ export function register(server: McpServer) {
     "List Rolli Agent runs (AI-driven social intelligence investigations). Returns a paginated summary list. Discarded runs are excluded.",
     {
       status: z.enum(RUN_STATUSES).optional().describe("Filter by status"),
-      user_id: z.string().optional().describe("Filter to a specific Rolli user"),
       limit: z
         .number()
         .int()
@@ -71,7 +70,6 @@ export function register(server: McpServer) {
       try {
         const query = new URLSearchParams();
         if (params.status) query.set("status", params.status);
-        if (params.user_id) query.set("user_id", params.user_id);
         if (params.limit !== undefined) query.set("limit", String(params.limit));
         if (params.offset !== undefined) query.set("offset", String(params.offset));
         const qs = query.toString() ? `?${query}` : "";
